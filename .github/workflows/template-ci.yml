@@ -1,0 +1,43 @@
+name: Scrip Template CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  WORKFLOW_API: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-template:
+    if: github.repository == 'AaditJain11/scrip-template'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: SCRIP_VERSION
+      - name: Install scrip-core from pinned SCRIP_VERSION
+        run: |
+          VERSION="$(tr -d '[:space:]' < SCRIP_VERSION)"
+          echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || {
+            echo "ERROR: Invalid SCRIP_VERSION: $VERSION" >&2
+            exit 1
+          }
+          python -m pip install --upgrade pip
+          python -m pip install "scrip @ git+https://github.com/AaditJain11/scrip-core@${VERSION}"
+      - name: Install pytest
+        run: python -m pip install pytest==9.2.0
+      - name: Run template schema and workflow tests
+        run: pytest -v tests/test_template.py
+      - name: Run privacy and secret scan from pinned core
+        run: |
+          VERSION="$(tr -d '[:space:]' < SCRIP_VERSION)"
+          git clone --depth 1 --branch "${VERSION}" https://github.com/AaditJain11/scrip-core.git /tmp/scrip-core-scan
+          python /tmp/scrip-core-scan/scripts/privacy_scan.py --root . --check-git-history
